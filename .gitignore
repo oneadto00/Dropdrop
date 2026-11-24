@@ -1,12 +1,8 @@
 node_modules/
 dist/
-artifacts/
 coverage/
 *.tgz
 *.sqlite*
 .env*
 .DS_Store
 dropdrop-data/
-/docs/
-/[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
-/tests/
