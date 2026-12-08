@@ -6,3 +6,10 @@ coverage/
 .env*
 .DS_Store
 dropdrop-data/
+ui/dist/
+apps/apple/.build/
+apps/apple/*.xcframework/
+apps/android/.gradle/
+apps/android/app/build/
+apps/android/app/libs/*.aar
+

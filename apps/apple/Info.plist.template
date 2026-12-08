@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>Dropdrop</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Dropdrop 需要访问本地局域网以自动发现设备并进行端到端加密文件与剪切板传输。</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_dropdrop._tcp</string>
+    </array>
+    <key>NSCameraUsageDescription</key>
+    <string>Dropdrop 使用摄像头扫描取件二维码，用于局域网端到端加密文件提取。</string>
+</dict>
+</plist>

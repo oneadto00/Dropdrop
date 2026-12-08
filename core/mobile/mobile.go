@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/oneadto00/dropdrop/core/bridge"
 	"github.com/oneadto00/dropdrop/core/engine"
 )
 
@@ -13,9 +14,16 @@ type ProgressListener interface {
 	OnProgress(transferredBytes int64, totalBytes int64)
 }
 
-// Node wraps engine.Engine with gomobile-safe exported signatures for Apple (.xcframework) and Android (.aar).
+// EventListener delivers unified bridge JSON events (progress/status) to mobile WebViews.
+type EventListener interface {
+	OnEvent(eventJSON string)
+}
+
+// Node wraps engine.Engine and bridge.Router with gomobile-safe exported signatures
+// for Apple (.xcframework) and Android (.aar).
 type Node struct {
-	eng *engine.Engine
+	eng    *engine.Engine
+	router *bridge.Router
 }
 
 // NewNode initializes a platform node ("ios", "macos", "android", "windows", "linux") with a dedicated spool directory.
@@ -28,7 +36,19 @@ func NewNode(deviceOS string, spoolDir string) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Node{eng: eng}, nil
+	return &Node{
+		eng:    eng,
+		router: bridge.NewRouter(eng),
+	}, nil
+}
+
+// DispatchJSON executes a unified DropdropBridge JSON RPC request and returns the JSON response.
+func (n *Node) DispatchJSON(reqJSON string, listener EventListener) string {
+	var emit bridge.Emitter
+	if listener != nil {
+		emit = listener.OnEvent
+	}
+	return n.router.DispatchJSON(context.Background(), reqJSON, emit)
 }
 
 // BootJSON runs LAN auto-discovery and returns the resulting Status as JSON.
