@@ -1,0 +1,37 @@
+name: Dropdrop V2 Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish Multi-Platform Release Artifacts
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+      - name: Flatten release files and compute SHA-256 checksums
+        run: |
+          mkdir -p release-out
+          find release-artifacts -type f \( -name "*.exe" -o -name "Dropdrop-linux-*" -o -name "*.apk" -o -name "*.zip" \) -exec cp {} release-out/ \;
+          (cd release-out && sha256sum * > SHA256SUMS.txt)
+          ls -lh release-out
+      - name: Upload artifacts to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-out/*
