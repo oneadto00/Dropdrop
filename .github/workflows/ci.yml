@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -200,10 +200,10 @@ jobs:
           path: dist-android/Dropdrop-android.apk
 
   apple-shell:
-    name: Apple Swift Shell (Tests + macOS DMG + iOS Unsigned IPA)
-    needs: [ui, core-and-suites]
-    runs-on: macos-latest
-    timeout-minutes: 30
+    name: Apple Swift & macOS/iOS Package (Go Suites + Swift Tests + DMG/IPA)
+    needs: [ui]
+    runs-on: macos-15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -214,14 +214,23 @@ jobs:
         with:
           node-version: "22"
       - run: node scripts/sync-ui.mjs
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: |
+            core/go.sum
+            apps/desktop/go.sum
+            tests/go.sum
+      - name: Go Core & Categorized Suites on macOS (-race)
+        run: |
+          go -C core vet ./...
+          go -C core test -race -cover ./...
+          go -C apps/desktop test -race -cover ./...
+          go -C tests test -race -v ./...
       - name: Run Apple Swift Package test suite and self-test
         run: |
           swift test --package-path apps/apple
           swift run --package-path apps/apple DropdropAppleSelfTest
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: core/go.mod
-          cache-dependency-path: core/go.sum
       - name: Build DropdropCore.xcframework
         run: |
           go install golang.org/x/mobile/cmd/gomobile@latest
