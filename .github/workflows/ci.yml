@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   ui:
@@ -202,7 +202,7 @@ jobs:
   apple-shell:
     name: Apple Swift & macOS/iOS Package (Go Suites + Swift Tests + DMG/IPA)
     needs: [ui]
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
