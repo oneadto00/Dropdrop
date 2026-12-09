@@ -92,6 +92,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: apps/desktop/go.mod
+          cache-dependency-path: apps/desktop/go.sum
       - name: Install Linux WebKitGTK build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -143,6 +144,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
       - name: Configure preinstalled Android SDK, NDK, and gomobile
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -219,6 +221,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
       - name: Build DropdropCore.xcframework
         run: |
           go install golang.org/x/mobile/cmd/gomobile@latest
@@ -227,6 +230,8 @@ jobs:
           gomobile init
           bash scripts/build-mobile-libs.sh apple
       - name: Generate Xcode project and package macOS DMG + iOS unsigned IPA
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
           brew install xcodegen
           cd apps/apple
