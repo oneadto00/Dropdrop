@@ -33,9 +33,41 @@ output,
 header {
   height: var(--header-height);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.mode-switch {
+  display: inline-flex;
+  background: #e5e5e5;
+  padding: 3px;
+  border-radius: 999px;
+  gap: 4px;
+}
+
+.mode-btn {
+  background: transparent;
+  color: #555;
+  padding: 0.35rem 1rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+
+.mode-btn.active {
+  background: #fff;
+  color: #222;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
+}
+
+.peer-count {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 0.78rem;
+  color: #717171;
 }
 
 .brand {
@@ -298,4 +330,96 @@ progress {
   padding: 0.7rem 1rem;
   border-left: 3px solid #666;
   margin-top: 1rem;
+}
+
+.clip-stage {
+  margin-top: 0.6rem;
+}
+
+.clip-hint {
+  color: #666;
+  font-size: 0.92rem;
+  margin-top: 0;
+}
+
+.peer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 1.2rem 0;
+}
+
+.peer-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  background: #fff;
+  color: #454545;
+  border: 1.5px solid #dedede;
+  border-radius: 14px;
+  padding: 14px;
+  text-align: left;
+  transition:
+    border-color 140ms ease,
+    transform 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.peer-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #888;
+}
+
+.peer-card.selected {
+  border-color: #333;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 10%);
+}
+
+.peer-card.self {
+  background: #f5f5f5;
+  opacity: 0.72;
+}
+
+.os-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #484848;
+  color: #fff;
+}
+
+.empty-peers {
+  color: #717171;
+  font-size: 0.92rem;
+}
+
+.clip-footer {
+  margin-top: 1.2rem;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 35%);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  z-index: 40;
+}
+
+.modal-card {
+  width: min(400px, 92vw);
+  background: #fff;
+  border-radius: 16px;
+  padding: 1.5rem;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 22%);
+}
+
+.modal-card p {
+  color: #555;
+  line-height: 1.5;
 }

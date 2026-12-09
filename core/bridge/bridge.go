@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/oneadto00/dropdrop/core/clipboard"
 	"github.com/oneadto00/dropdrop/core/crypto"
 	"github.com/oneadto00/dropdrop/core/engine"
 	"github.com/oneadto00/dropdrop/core/spool"
@@ -175,6 +176,58 @@ func (r *Router) Dispatch(ctx context.Context, req Request, emit Emitter) Respon
 		}
 		return Response{ID: req.ID, OK: true, Data: map[string]any{"saved": saved}}
 
+	case "clipboardJoin":
+		err := r.eng.JoinClipboard(
+			ctx,
+			func(peers []clipboard.PeerInfo) {
+				emitEvent(emit, "clipboardPeers", map[string]any{
+					"selfPeerId": r.eng.Status().DeviceID,
+					"peers":      peers,
+				})
+			},
+			func(msg engine.ClipboardMessage) {
+				emitEvent(emit, "clipboardIncoming", msg)
+			},
+		)
+		if err != nil {
+			return failResp(req.ID, err)
+		}
+		return Response{
+			ID: req.ID,
+			OK: true,
+			Data: map[string]any{
+				"selfPeerId": r.eng.Status().DeviceID,
+				"peers":      r.eng.ClipboardPeers(),
+			},
+		}
+
+	case "clipboardLeave":
+		r.eng.LeaveClipboard()
+		return Response{ID: req.ID, OK: true, Data: map[string]any{"left": true}}
+
+	case "clipboardPeers":
+		return Response{
+			ID: req.ID,
+			OK: true,
+			Data: map[string]any{
+				"selfPeerId": r.eng.Status().DeviceID,
+				"peers":      r.eng.ClipboardPeers(),
+			},
+		}
+
+	case "clipboardSend":
+		var p struct {
+			TargetPeerID string `json:"targetPeerId"`
+			Text         string `json:"text"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil || p.TargetPeerID == "" {
+			return Response{ID: req.ID, OK: false, Error: &ErrorPayload{Code: "BAD_REQUEST", Message: "请先选择目标在线设备"}}
+		}
+		if err := r.eng.SendClipboardText(ctx, p.TargetPeerID, p.Text); err != nil {
+			return failResp(req.ID, err)
+		}
+		return Response{ID: req.ID, OK: true, Data: map[string]any{"sent": true}}
+
 	default:
 		return Response{
 			ID:    req.ID,
@@ -233,6 +286,16 @@ func classifyError(err error) (string, string) {
 		return "NOT_CONNECTED", "尚未连接局域网宿主机"
 	case errors.Is(err, engine.ErrAlreadyActive):
 		return "ALREADY_ACTIVE", "服务已在运行中"
+	case errors.Is(err, clipboard.ErrTargetOffline):
+		return "TARGET_OFFLINE", "目标设备已离线，剪切板未发送"
+	case errors.Is(err, clipboard.ErrSenderOffline):
+		return "SENDER_OFFLINE", "本机未加入剪切板在线通道"
+	case errors.Is(err, clipboard.ErrEmptyClipboard):
+		return "EMPTY_CLIPBOARD", "本机剪切板为空"
+	case errors.Is(err, clipboard.ErrClipboardTooLarge):
+		return "CLIPBOARD_TOO_LARGE", "剪切板文本超过 256 KiB 上限"
+	case errors.Is(err, clipboard.ErrSelfTarget):
+		return "SELF_TARGET", "不能向本机发送剪切板"
 	default:
 		return "INTERNAL", "操作失败，请检查网络连接后重试"
 	}

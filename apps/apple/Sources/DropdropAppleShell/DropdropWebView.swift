@@ -82,4 +82,29 @@ public final class IOSPlatformKeepAwake: @unchecked Sendable {
         }
     }
 }
+
+public enum AppleSystemClipboard {
+    @MainActor
+    public static func read() -> String {
+        UIPasteboard.general.string ?? ""
+    }
+
+    @MainActor
+    public static func write(_ text: String) {
+        UIPasteboard.general.string = text
+    }
+}
+#elseif os(macOS)
+public enum AppleSystemClipboard {
+    @MainActor
+    public static func read() -> String {
+        NSPasteboard.general.string(forType: .string) ?? ""
+    }
+
+    @MainActor
+    public static func write(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
 #endif

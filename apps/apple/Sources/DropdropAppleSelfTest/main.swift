@@ -37,9 +37,12 @@ final class SelfTestApplePlatform: ApplePlatformAdapting, @unchecked Sendable {
     var keepAwakeHistory: [Bool] = []
     var files: [ApplePickedFile] = []
     var qrResult: AppleQRScanResult = .cancelled
+    var clipboardText: String = "apple-clip-v2"
 
     func pickFiles() -> [ApplePickedFile] { files }
     func scanQR() -> AppleQRScanResult { qrResult }
+    func readClipboard() -> String { clipboardText }
+    func writeClipboard(_ text: String) { clipboardText = text }
     func defaultReceiveDir() -> String { "/Users/apple/Documents/Dropdrop" }
     func setHostKeepAwake(_ active: Bool) { keepAwakeHistory.append(active) }
 }
@@ -94,4 +97,12 @@ let badObj = parseJSON(ctrl.handleRequest("not-json") { _ in })
 let badErr = badObj["error"] as? [String: Any]
 check(badObj["ok"] as? Bool == false && badErr?["code"] as? String == "BAD_REQUEST", "BAD_REQUEST envelope")
 
-print("PASS: DropdropAppleShell self-tests (4/4 assertions passed)")
+// 5. Verify native clipboard read/write contract.
+let clipReadObj = parseJSON(ctrl.handleRequest(#"{"id":"5","method":"readClipboard"}"#) { _ in })
+let clipReadData = clipReadObj["data"] as? [String: Any]
+check(clipReadData?["text"] as? String == "apple-clip-v2", "readClipboard contract")
+
+let clipWriteObj = parseJSON(ctrl.handleRequest(#"{"id":"6","method":"writeClipboard","params":{"text":"from-windows"}}"#) { _ in })
+check(clipWriteObj["ok"] as? Bool == true && platform.clipboardText == "from-windows", "writeClipboard contract")
+
+print("PASS: DropdropAppleShell self-tests (5/5 assertions passed)")

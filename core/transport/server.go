@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oneadto00/dropdrop/core/clipboard"
 	"github.com/oneadto00/dropdrop/core/spool"
 )
 
@@ -35,10 +36,12 @@ type ServerConfig struct {
 	HostID   string
 	HostOS   string
 	Spool    *spool.Spool
+	Hub      *clipboard.Hub
 }
 
 type Server struct {
 	cfg     ServerConfig
+	hub     *clipboard.Hub
 	hostTLS *EphemeralTLS
 	ln      net.Listener
 	httpSrv *http.Server
@@ -68,8 +71,14 @@ func StartServer(cfg ServerConfig) (*Server, error) {
 	}
 	tlsLn := tls.NewListener(rawLn, hostTLS.ServerConfig)
 
+	hub := cfg.Hub
+	if hub == nil {
+		hub = clipboard.NewHub()
+	}
+
 	s := &Server{
 		cfg:     cfg,
+		hub:     hub,
 		hostTLS: hostTLS,
 		ln:      tlsLn,
 	}
@@ -78,6 +87,8 @@ func StartServer(cfg ServerConfig) (*Server, error) {
 	mux.HandleFunc("GET /v2/info", s.handleInfo)
 	mux.HandleFunc("PUT /v2/drops/{dropID}", s.handleUploadDrop)
 	mux.HandleFunc("POST /v2/drops/{dropID}/claim", s.handleClaimDrop)
+	mux.HandleFunc("GET /v2/clipboard/stream", s.handleClipboardStream)
+	mux.HandleFunc("POST /v2/clipboard/send", s.handleClipboardSend)
 
 	s.httpSrv = &http.Server{
 		Handler:           noCacheMiddleware(mux),
@@ -183,6 +194,86 @@ func (s *Server) handleClaimDrop(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *Server) handleClipboardStream(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "STREAM_UNSUPPORTED"})
+		return
+	}
+	peerID := r.URL.Query().Get("peerId")
+	deviceOS := r.URL.Query().Get("os")
+
+	_, ch, unregister, err := s.hub.Register(peerID, deviceOS)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "INVALID_PEER"})
+		return
+	}
+	defer unregister()
+
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Connection", "keep-alive")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+
+	keepalive := time.NewTicker(20 * time.Second)
+	defer keepalive.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-keepalive.C:
+			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+		case ev, open := <-ch:
+			if !open {
+				return
+			}
+			b, err := json.Marshal(ev)
+			if err != nil {
+				continue
+			}
+			if _, err := io.WriteString(w, "data: "+string(b)+"\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+	}
+}
+
+type clipboardSendRequest struct {
+	FromPeerID   string                  `json:"fromPeerId"`
+	TargetPeerID string                  `json:"targetPeerId"`
+	Payload      clipboard.MaskedPayload `json:"payload"`
+}
+
+func (s *Server) handleClipboardSend(w http.ResponseWriter, r *http.Request) {
+	defer func() { _ = r.Body.Close() }()
+	var req clipboardSendRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 512*1024)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "BAD_REQUEST"})
+		return
+	}
+	if err := s.hub.SendUnicast(req.FromPeerID, req.TargetPeerID, req.Payload); err != nil {
+		switch {
+		case errors.Is(err, clipboard.ErrTargetOffline):
+			writeJSON(w, http.StatusNotFound, errorResponse{Error: "TARGET_OFFLINE"})
+		case errors.Is(err, clipboard.ErrSenderOffline):
+			writeJSON(w, http.StatusConflict, errorResponse{Error: "SENDER_OFFLINE"})
+		case errors.Is(err, clipboard.ErrSelfTarget):
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "SELF_TARGET"})
+		case errors.Is(err, clipboard.ErrTargetBusy):
+			writeJSON(w, http.StatusTooManyRequests, errorResponse{Error: "TARGET_BUSY"})
+		default:
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "BAD_REQUEST"})
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
@@ -192,6 +283,7 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 func (s *Server) Close() error {
 	var err error
 	s.once.Do(func() {
+		s.hub.Close()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		_ = s.httpSrv.Shutdown(ctx)

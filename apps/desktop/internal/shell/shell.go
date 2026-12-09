@@ -25,6 +25,12 @@ type NativeDialogs interface {
 	PickDestDir(defaultDir string) (string, error)
 }
 
+// NativeClipboard abstracts OS system clipboard read/write (invoked only after explicit user consent).
+type NativeClipboard interface {
+	ReadText() (string, error)
+	WriteText(text string) error
+}
+
 // DefaultDesktopOS maps Go's GOOS to Dropdrop's 5 canonical OS identifiers.
 func DefaultDesktopOS() engine.DeviceOS {
 	switch runtime.GOOS {
@@ -62,12 +68,14 @@ type Controller struct {
 	eng        *engine.Engine
 	router     *bridge.Router
 	dialogs    NativeDialogs
+	clipboard  NativeClipboard
 	defaultDst string
 }
 
 type Config struct {
 	EngineConfig engine.Config
 	Dialogs      NativeDialogs
+	Clipboard    NativeClipboard
 	DefaultDest  string
 }
 
@@ -90,6 +98,7 @@ func NewController(cfg Config) (*Controller, error) {
 		eng:        eng,
 		router:     bridge.NewRouter(eng),
 		dialogs:    cfg.Dialogs,
+		clipboard:  cfg.Clipboard,
 		defaultDst: dst,
 	}, nil
 }
@@ -115,6 +124,10 @@ func (c *Controller) InvokeJSON(ctx context.Context, reqJSON string, emit bridge
 	switch req.Method {
 	case "pickFiles":
 		return c.handlePickFiles(req.ID)
+	case "readClipboard":
+		return c.handleReadClipboard(req.ID)
+	case "writeClipboard":
+		return c.handleWriteClipboard(req.ID, req.Params)
 	case "scanQr":
 		return marshalResp(bridge.Response{
 			ID:   req.ID,
@@ -130,6 +143,61 @@ func (c *Controller) InvokeJSON(ctx context.Context, reqJSON string, emit bridge
 	default:
 		return marshalResp(c.router.Dispatch(ctx, req, emit))
 	}
+}
+
+func (c *Controller) handleReadClipboard(reqID string) string {
+	if c.clipboard == nil {
+		return marshalResp(bridge.Response{
+			ID:    reqID,
+			OK:    false,
+			Error: &bridge.ErrorPayload{Code: "CLIPBOARD_UNAVAILABLE", Message: "当前环境不支持读取系统剪切板"},
+		})
+	}
+	text, err := c.clipboard.ReadText()
+	if err != nil {
+		return marshalResp(bridge.Response{
+			ID:    reqID,
+			OK:    false,
+			Error: &bridge.ErrorPayload{Code: "CLIPBOARD_READ_FAILED", Message: "读取系统剪切板失败"},
+		})
+	}
+	return marshalResp(bridge.Response{
+		ID:   reqID,
+		OK:   true,
+		Data: map[string]any{"text": text},
+	})
+}
+
+func (c *Controller) handleWriteClipboard(reqID string, rawParams json.RawMessage) string {
+	if c.clipboard == nil {
+		return marshalResp(bridge.Response{
+			ID:    reqID,
+			OK:    false,
+			Error: &bridge.ErrorPayload{Code: "CLIPBOARD_UNAVAILABLE", Message: "当前环境不支持写入系统剪切板"},
+		})
+	}
+	var p struct {
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(rawParams, &p); err != nil {
+		return marshalResp(bridge.Response{
+			ID:    reqID,
+			OK:    false,
+			Error: &bridge.ErrorPayload{Code: "BAD_REQUEST", Message: "剪切板写入参数无效"},
+		})
+	}
+	if err := c.clipboard.WriteText(p.Text); err != nil {
+		return marshalResp(bridge.Response{
+			ID:    reqID,
+			OK:    false,
+			Error: &bridge.ErrorPayload{Code: "CLIPBOARD_WRITE_FAILED", Message: "写入系统剪切板失败"},
+		})
+	}
+	return marshalResp(bridge.Response{
+		ID:   reqID,
+		OK:   true,
+		Data: map[string]any{"written": true},
+	})
 }
 
 func (c *Controller) handlePickFiles(reqID string) string {

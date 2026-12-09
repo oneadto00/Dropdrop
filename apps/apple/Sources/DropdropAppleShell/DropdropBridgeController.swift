@@ -28,6 +28,8 @@ public protocol CoreNodeAdapting: Sendable {
 public protocol ApplePlatformAdapting: Sendable {
     func pickFiles() -> [ApplePickedFile]
     func scanQR() -> AppleQRScanResult
+    func readClipboard() -> String
+    func writeClipboard(_ text: String)
     func defaultReceiveDir() -> String
     func setHostKeepAwake(_ active: Bool)
 }
@@ -63,6 +65,19 @@ public final class DropdropBridgeController: Sendable {
                 ["path": item.path, "name": item.name, "size": item.size]
             }
             return makeOKJSON(id: id, data: ["files": files])
+
+        case "readClipboard":
+            return makeOKJSON(id: id, data: ["text": platform.readClipboard()])
+
+        case "writeClipboard":
+            guard
+                let params = req["params"] as? [String: Any],
+                let text = params["text"] as? String
+            else {
+                return makeErrorJSON(id: id, code: "BAD_REQUEST", message: "剪切板写入参数无效")
+            }
+            platform.writeClipboard(text)
+            return makeOKJSON(id: id, data: ["written": true])
 
         case "scanQr":
             switch platform.scanQR() {

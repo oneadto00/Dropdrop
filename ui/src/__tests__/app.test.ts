@@ -65,6 +65,8 @@ describe("Dropdrop V2 Local WebView UI", () => {
           "dropdrop://v2/join?addr=192.168.1.10%3A51234&fp=" + "a".repeat(64),
       }),
       stop: () => ({ role: "idle", deviceId: "d1", deviceOS: "macos" }),
+      clipboardJoin: () => ({ selfPeerId: "d1", peers: [] }),
+      clipboardLeave: () => ({ left: true }),
     });
 
     const wrapper = mount(App, { props: { bridge } });
@@ -98,6 +100,7 @@ describe("Dropdrop V2 Local WebView UI", () => {
         hostOS: "macos",
         hostAddr: "192.168.1.10:51234",
       }),
+      clipboardJoin: () => ({ selfPeerId: "d2", peers: [] }),
     });
 
     const wrapper = mount(App, { props: { bridge } });
@@ -118,6 +121,7 @@ describe("Dropdrop V2 Local WebView UI", () => {
         deviceOS: "windows",
         hostAddr: "192.168.1.10:51234",
       }),
+      clipboardJoin: () => ({ selfPeerId: "d2", peers: [] }),
       pickFiles: () => ({
         files: [{ path: "/tmp/doc.pdf", name: "doc.pdf", size: 2048 }],
       }),
@@ -179,6 +183,7 @@ describe("Dropdrop V2 Local WebView UI", () => {
         deviceOS: "android",
         hostAddr: "192.168.1.10:51234",
       }),
+      clipboardJoin: () => ({ selfPeerId: "d3", peers: [] }),
       receiveByCode: (params) => {
         if (claimed || params.code !== "482910") {
           throw {
@@ -207,5 +212,101 @@ describe("Dropdrop V2 Local WebView UI", () => {
     expect(wrapper.find('[data-testid="saved-files-panel"]').text()).toContain(
       "doc.pdf",
     );
+  });
+
+  it("enforces target selection among 5-OS peers and read/write consent modals for clipboard sharing", async () => {
+    let readCalls = 0;
+    let sentTo = "";
+    let sentText = "";
+    let writtenText = "";
+
+    const onlinePeers = [
+      { peerId: "p-mac", deviceOS: "macos", label: "macOS · #1", connectedAtUnixMs: 1 },
+      { peerId: "p-win", deviceOS: "windows", label: "Windows · #1", connectedAtUnixMs: 2 },
+      { peerId: "p-ios", deviceOS: "ios", label: "iOS · #1", connectedAtUnixMs: 3 },
+      { peerId: "p-and", deviceOS: "android", label: "Android · #1", connectedAtUnixMs: 4 },
+      { peerId: "p-lnx", deviceOS: "linux", label: "Linux · #1", connectedAtUnixMs: 5 },
+    ];
+
+    const bridge = createMockBridge({
+      boot: () => ({
+        role: "client",
+        deviceId: "p-mac",
+        deviceOS: "macos",
+        hostAddr: "192.168.1.10:51234",
+      }),
+      clipboardJoin: () => ({ selfPeerId: "p-mac", peers: onlinePeers }),
+      readClipboard: () => {
+        readCalls++;
+        return { text: "shared-secret-snippet" };
+      },
+      clipboardSend: (params) => {
+        sentTo = String(params.targetPeerId);
+        sentText = String(params.text);
+        return { sent: true };
+      },
+      writeClipboard: (params) => {
+        writtenText = String(params.text);
+        return { written: true };
+      },
+    });
+
+    const wrapper = mount(App, { props: { bridge } });
+    await flushPromises();
+
+    // Switch to Clipboard view showing all 5 OS device cards.
+    await wrapper.find('[data-testid="tab-clipboard"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="peer-card-p-win"]').attributes("data-os")).toBe("windows");
+    expect(wrapper.find('[data-testid="peer-card-p-ios"]').attributes("data-os")).toBe("ios");
+    expect(wrapper.find('[data-testid="peer-card-p-and"]').attributes("data-os")).toBe("android");
+    expect(wrapper.find('[data-testid="peer-card-p-lnx"]').attributes("data-os")).toBe("linux");
+
+    // Send button MUST stay disabled until a target peer is explicitly chosen!
+    const sendBtn = wrapper.find('[data-testid="send-clipboard-btn"]');
+    expect((sendBtn.element as HTMLButtonElement).disabled).toBe(true);
+
+    // Select Android target -> click Send -> Read Consent modal opens (not read yet!).
+    await wrapper.find('[data-testid="peer-card-p-and"]').trigger("click");
+    expect((sendBtn.element as HTMLButtonElement).disabled).toBe(false);
+    await sendBtn.trigger("click");
+    expect(wrapper.find('[data-testid="read-consent-modal"]').exists()).toBe(true);
+    expect(readCalls).toBe(0);
+
+    // Rejecting consent must not read clipboard.
+    await wrapper.find('[data-testid="cancel-read-btn"]').trigger("click");
+    expect(readCalls).toBe(0);
+
+    // Confirming read consent reads native clipboard and sends strictly to Android.
+    await sendBtn.trigger("click");
+    await wrapper.find('[data-testid="confirm-read-send-btn"]').trigger("click");
+    await flushPromises();
+    expect(readCalls).toBe(1);
+    expect(sentTo).toBe("p-and");
+    expect(sentText).toBe("shared-secret-snippet");
+
+    // Incoming unicast event triggers target Write Consent modal.
+    bridge.handleEvent(
+      JSON.stringify({
+        event: "clipboardIncoming",
+        data: {
+          fromPeerId: "p-win",
+          fromOS: "windows",
+          fromLabel: "Windows · #1",
+          text: "from-windows-pc",
+          charCount: 15,
+          sentAtUnixMs: Date.now(),
+        },
+      }),
+    );
+    await flushPromises();
+    expect(wrapper.find('[data-testid="write-consent-modal"]').exists()).toBe(true);
+    expect(writtenText).toBe("");
+
+    await wrapper.find('[data-testid="confirm-write-btn"]').trigger("click");
+    await flushPromises();
+    expect(writtenText).toBe("from-windows-pc");
+    expect(wrapper.find('[data-testid="write-consent-modal"]').exists()).toBe(false);
   });
 });

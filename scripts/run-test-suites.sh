@@ -41,6 +41,11 @@ run_bridge() {
   "$GO_BIN" -C "$ROOT_DIR/tests" test -race -v ./suites/bridge
 }
 
+run_clipboard() {
+  echo "==> [suite/clipboard] 5-OS Strict Unicast & Zero-Retention Clipboard Suite"
+  "$GO_BIN" -C "$ROOT_DIR/tests" test -race -v ./suites/clipboard
+}
+
 run_apple() {
   if [[ "$(uname -s)" != "Darwin" ]]; then
     echo "==> [suite/apple] Skipped (requires macOS)"
@@ -57,6 +62,7 @@ case "$SUITE" in
   spool) run_spool ;;
   cluster) run_cluster ;;
   bridge) run_bridge ;;
+  clipboard) run_clipboard ;;
   apple) run_apple ;;
   all)
     run_ui
@@ -65,11 +71,12 @@ case "$SUITE" in
     run_spool
     run_cluster
     run_bridge
+    run_clipboard
     run_apple
     echo "✅ All Dropdrop V2 test suites passed."
     ;;
   *)
-    echo "Usage: $0 [all|ui|unit|crypto|spool|cluster|bridge|apple]"
+    echo "Usage: $0 [all|ui|unit|crypto|spool|cluster|bridge|clipboard|apple]"
     exit 2
     ;;
 esac

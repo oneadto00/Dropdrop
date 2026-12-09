@@ -1,14 +1,19 @@
 package transport
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
+	"github.com/oneadto00/dropdrop/core/clipboard"
 	"github.com/oneadto00/dropdrop/core/spool"
 )
 
@@ -114,6 +119,93 @@ func (c *Client) ClaimDrop(ctx context.Context, dropID string) (io.ReadCloser, e
 	default:
 		_ = resp.Body.Close()
 		return nil, spool.ErrDropUnavailable
+	}
+}
+
+func (c *Client) SubscribeClipboard(
+	ctx context.Context,
+	peerID string,
+	deviceOS string,
+	onReady func(),
+	onEvent func(clipboard.HubEvent),
+) error {
+	q := url.Values{}
+	q.Set("peerId", peerID)
+	q.Set("os", deviceOS)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/v2/clipboard/stream?"+q.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "text/event-stream")
+
+	// Dedicated transport without ResponseHeaderTimeout canceling long-lived SSE reads after headers.
+	streamClient := &http.Client{Transport: c.transport}
+	resp, err := streamClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("clipboard stream rejected with status %d", resp.StatusCode)
+	}
+	if onReady != nil {
+		onReady()
+	}
+
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 16*1024), 1024*1024)
+	for scanner.Scan() {
+		line := scanner.Text()
+		if !strings.HasPrefix(line, "data: ") {
+			continue
+		}
+		var ev clipboard.HubEvent
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &ev); err != nil {
+			continue
+		}
+		if onEvent != nil {
+			onEvent(ev)
+		}
+	}
+	return scanner.Err()
+}
+
+func (c *Client) SendClipboard(
+	ctx context.Context,
+	fromPeerID string,
+	targetPeerID string,
+	payload clipboard.MaskedPayload,
+) error {
+	body, err := json.Marshal(clipboardSendRequest{
+		FromPeerID:   fromPeerID,
+		TargetPeerID: targetPeerID,
+		Payload:      payload,
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v2/clipboard/send", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	switch resp.StatusCode {
+	case http.StatusNoContent:
+		return nil
+	case http.StatusNotFound:
+		return clipboard.ErrTargetOffline
+	case http.StatusConflict:
+		return clipboard.ErrSenderOffline
+	case http.StatusTooManyRequests:
+		return clipboard.ErrTargetBusy
+	default:
+		return clipboard.ErrInvalidPeer
 	}
 }
 

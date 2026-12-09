@@ -49,9 +49,14 @@ class DropdropBridgeControllerTest {
         var stopCount = 0
         var picked: List<PickedFileItem> = emptyList()
         var scanResult: QrScanResult = QrScanResult.Cancelled
+        var clipboardText: String = "android-clip-v2"
 
         override fun pickFilesBlocking(): List<PickedFileItem> = picked
         override fun scanQrBlocking(): QrScanResult = scanResult
+        override fun readClipboardBlocking(): String = clipboardText
+        override fun writeClipboardBlocking(text: String) {
+            clipboardText = text
+        }
         override fun defaultReceiveDir(): String = "/storage/emulated/0/Download/Dropdrop"
         override fun onHostStarted(hostAddr: String) {
             startedAddr = hostAddr
@@ -114,5 +119,21 @@ class DropdropBridgeControllerTest {
         val resp = JSONObject(ctrl.handleRequest("{invalid-json") {})
         assertFalse(resp.getBoolean("ok"))
         assertEquals("BAD_REQUEST", resp.getJSONObject("error").getString("code"))
+    }
+
+    @Test
+    fun clipboardReadAndWriteBridgeMatchContract() {
+        val platform = FakePlatform()
+        val ctrl = DropdropBridgeController(FakeCoreNode(), platform)
+
+        val readResp = JSONObject(ctrl.handleRequest("""{"id":"5","method":"readClipboard"}""") {})
+        assertTrue(readResp.getBoolean("ok"))
+        assertEquals("android-clip-v2", readResp.getJSONObject("data").getString("text"))
+
+        val writeResp = JSONObject(
+            ctrl.handleRequest("""{"id":"6","method":"writeClipboard","params":{"text":"from-ios"}}""") {}
+        )
+        assertTrue(writeResp.getBoolean("ok"))
+        assertEquals("from-ios", platform.clipboardText)
     }
 }

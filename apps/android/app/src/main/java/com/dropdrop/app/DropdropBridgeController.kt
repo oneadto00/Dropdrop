@@ -18,6 +18,8 @@ sealed class QrScanResult {
 interface AndroidPlatformAdapter {
     fun pickFilesBlocking(): List<PickedFileItem>
     fun scanQrBlocking(): QrScanResult
+    fun readClipboardBlocking(): String
+    fun writeClipboardBlocking(text: String)
     fun defaultReceiveDir(): String
     fun onHostStarted(hostAddr: String)
     fun onHostStopped()
@@ -40,6 +42,8 @@ class DropdropBridgeController(
 
         return when (method) {
             "pickFiles" -> handlePickFiles(id)
+            "readClipboard" -> handleReadClipboard(id)
+            "writeClipboard" -> handleWriteClipboard(id, req.optJSONObject("params"))
             "scanQr" -> handleScanQr(id)
             "startHost" -> {
                 val raw = core.dispatchJson(reqJson, onEvent)
@@ -72,6 +76,26 @@ class DropdropBridgeController(
     fun shutdown() {
         core.stop()
         platform.onHostStopped()
+    }
+
+    private fun handleReadClipboard(id: String): String {
+        return runCatching {
+            val text = platform.readClipboardBlocking()
+            okJson(id, JSONObject().put("text", text))
+        }.getOrElse {
+            errorJson(id, "CLIPBOARD_READ_FAILED", "读取系统剪切板失败")
+        }
+    }
+
+    private fun handleWriteClipboard(id: String, params: JSONObject?): String {
+        val text = params?.optString("text")
+            ?: return errorJson(id, "BAD_REQUEST", "剪切板写入参数无效")
+        return runCatching {
+            platform.writeClipboardBlocking(text)
+            okJson(id, JSONObject().put("written", true))
+        }.getOrElse {
+            errorJson(id, "CLIPBOARD_WRITE_FAILED", "写入系统剪切板失败")
+        }
     }
 
     private fun handlePickFiles(id: String): String {

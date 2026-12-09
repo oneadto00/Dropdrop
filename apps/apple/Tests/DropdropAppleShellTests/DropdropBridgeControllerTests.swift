@@ -38,9 +38,12 @@ private final class FakeApplePlatform: ApplePlatformAdapting, @unchecked Sendabl
     var keepAwakeHistory: [Bool] = []
     var files: [ApplePickedFile] = []
     var qrResult: AppleQRScanResult = .cancelled
+    var clipboardText: String = "apple-clip-v2"
 
     func pickFiles() -> [ApplePickedFile] { files }
     func scanQR() -> AppleQRScanResult { qrResult }
+    func readClipboard() -> String { clipboardText }
+    func writeClipboard(_ text: String) { clipboardText = text }
     func defaultReceiveDir() -> String { "/Users/apple/Documents/Dropdrop" }
     func setHostKeepAwake(_ active: Bool) { keepAwakeHistory.append(active) }
 }
@@ -108,5 +111,21 @@ struct DropdropBridgeControllerTests {
         #expect(obj["ok"] as? Bool == false)
         let err = try #require(obj["error"] as? [String: Any])
         #expect(err["code"] as? String == "BAD_REQUEST")
+    }
+
+    @Test("readClipboard and writeClipboard follow unified bridge contract")
+    func clipboardBridgeContract() throws {
+        let platform = FakeApplePlatform()
+        let ctrl = DropdropBridgeController(core: FakeCoreNode(), platform: platform)
+
+        let readRaw = ctrl.handleRequest(#"{"id":"5","method":"readClipboard"}"#) { _ in }
+        let readObj = try #require(JSONSerialization.jsonObject(with: Data(readRaw.utf8)) as? [String: Any])
+        let readData = try #require(readObj["data"] as? [String: Any])
+        #expect(readData["text"] as? String == "apple-clip-v2")
+
+        let writeRaw = ctrl.handleRequest(#"{"id":"6","method":"writeClipboard","params":{"text":"from-windows"}}"#) { _ in }
+        let writeObj = try #require(JSONSerialization.jsonObject(with: Data(writeRaw.utf8)) as? [String: Any])
+        #expect(writeObj["ok"] as? Bool == true)
+        #expect(platform.clipboardText == "from-windows")
     }
 }

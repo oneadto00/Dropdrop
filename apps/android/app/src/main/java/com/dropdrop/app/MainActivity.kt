@@ -1,6 +1,9 @@
 package com.dropdrop.app
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -124,6 +127,31 @@ class MainActivity : ComponentActivity(), AndroidPlatformAdapter {
     }
 
     override fun scanQrBlocking(): QrScanResult = QrScanResult.Unsupported
+
+    override fun readClipboardBlocking(): String {
+        val latch = CountDownLatch(1)
+        var text = ""
+        runOnUiThread {
+            val mgr = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clip = mgr?.primaryClip
+            if (clip != null && clip.itemCount > 0) {
+                text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
+            }
+            latch.countDown()
+        }
+        latch.await()
+        return text
+    }
+
+    override fun writeClipboardBlocking(text: String) {
+        val latch = CountDownLatch(1)
+        runOnUiThread {
+            val mgr = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            mgr?.setPrimaryClip(ClipData.newPlainText("Dropdrop", text))
+            latch.countDown()
+        }
+        latch.await()
+    }
 
     override fun defaultReceiveDir(): String {
         val dir = File(

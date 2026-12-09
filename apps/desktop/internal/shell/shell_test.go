@@ -24,6 +24,13 @@ func (s *stubDialogs) PickDestDir(string) (string, error) {
 	return s.destDir, nil
 }
 
+type stubClipboard struct {
+	text string
+}
+
+func (c *stubClipboard) ReadText() (string, error) { return c.text, nil }
+func (c *stubClipboard) WriteText(t string) error  { c.text = t; return nil }
+
 func TestDesktopShellFullBridgeFlow(t *testing.T) {
 	srcFile := filepath.Join(t.TempDir(), "report.txt")
 	want := []byte("desktop-shell-e2ee-payload")
@@ -41,6 +48,7 @@ func TestDesktopShellFullBridgeFlow(t *testing.T) {
 			DiscoveryListenAddr: "127.0.0.1:0",
 		},
 		Dialogs:     &stubDialogs{files: []string{srcFile}, destDir: destDir},
+		Clipboard:   &stubClipboard{text: "initial-desktop-clip"},
 		DefaultDest: destDir,
 	})
 	if err != nil {
@@ -102,5 +110,19 @@ func TestDesktopShellFullBridgeFlow(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(destDir, "report.txt"))
 	if err != nil || !bytes.Equal(got, want) {
 		t.Fatalf("decrypted report.txt mismatch: got=%q err=%v", string(got), err)
+	}
+
+	// 6. Native clipboard bridge read/write contract.
+	readClip := invoke("readClipboard", nil)
+	if readClip["text"] != "initial-desktop-clip" {
+		t.Fatalf("unexpected readClipboard: %+v", readClip)
+	}
+	writeClip := invoke("writeClipboard", map[string]any{"text": "updated-from-peer"})
+	if writeClip["written"] != true {
+		t.Fatalf("unexpected writeClipboard: %+v", writeClip)
+	}
+	readAfter := invoke("readClipboard", nil)
+	if readAfter["text"] != "updated-from-peer" {
+		t.Fatalf("expected updated clipboard text, got %+v", readAfter)
 	}
 }

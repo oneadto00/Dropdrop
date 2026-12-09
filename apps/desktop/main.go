@@ -31,15 +31,29 @@ func (d *wailsDialogs) PickDestDir(defaultDir string) (string, error) {
 	})
 }
 
+type wailsClipboard struct {
+	ctx context.Context
+}
+
+func (c *wailsClipboard) ReadText() (string, error) {
+	return runtime.ClipboardGetText(c.ctx)
+}
+
+func (c *wailsClipboard) WriteText(text string) error {
+	return runtime.ClipboardSetText(c.ctx, text)
+}
+
 // App exposes a single unified DropdropBridge RPC entrypoint to Wails WebView2 / WebKitGTK.
 type App struct {
-	ctx     context.Context
-	dialogs *wailsDialogs
-	ctrl    *shell.Controller
+	ctx       context.Context
+	dialogs   *wailsDialogs
+	clipboard *wailsClipboard
+	ctrl      *shell.Controller
 }
 
 func newApp() (*App, error) {
 	dialogs := &wailsDialogs{}
+	clip := &wailsClipboard{}
 	ctrl, err := shell.NewController(shell.Config{
 		EngineConfig: engine.Config{
 			DeviceOS:      shell.DefaultDesktopOS(),
@@ -47,17 +61,19 @@ func newApp() (*App, error) {
 			AllowLoopback: false,
 		},
 		Dialogs:     dialogs,
+		Clipboard:   clip,
 		DefaultDest: shell.DefaultDownloadsDir(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &App{dialogs: dialogs, ctrl: ctrl}, nil
+	return &App{dialogs: dialogs, clipboard: clip, ctrl: ctrl}, nil
 }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.dialogs.ctx = ctx
+	a.clipboard.ctx = ctx
 }
 
 func (a *App) shutdown(_ context.Context) {

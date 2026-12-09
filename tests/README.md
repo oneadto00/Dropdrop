@@ -10,8 +10,9 @@
 | `spool` | `tests/suites/spool` | 2 分钟超时自焚、无墓碑侧信道泄露、32 并发原子单次认领、停服清零 |
 | `cluster` | `tests/suites/cluster` | 5 类系统（iOS 宿主 + Windows/Android/Linux/macOS）自动发现、发完关端、取件码/扫码解密即焚全链路 |
 | `bridge` | `tests/suites/bridge` | 三端（Desktop / Android / Apple）内置 WebView 产物 SHA-256 一致性与错误码契约校验 |
-| `apple` | `apps/apple/Tests` & `DropdropAppleSelfTest` | Apple Swift 壳防休眠保活、打包网页资源校验与 Bridge 路由 |
-| `android` | `apps/android/app/src/test` | Android Kotlin 壳前台服务、SAF 选文件与默认保存目录注入（CI `ubuntu-latest` Gradle 执行） |
+| `clipboard` | `tests/suites/clipboard` | 五端在线识别、严格定向单播（其余在线设备零通知）、离线即拒与宿主机零留存验证 |
+| `apple` | `apps/apple/Tests` & `DropdropAppleSelfTest` | Apple Swift 壳防休眠保活、系统剪贴板读写桥接、打包网页资源校验与 Bridge 路由 |
+| `android` | `apps/android/app/src/test` | Android Kotlin 壳前台服务、系统剪贴板读写桥接、SAF 选文件与默认保存目录注入（CI `ubuntu-latest` Gradle 执行） |
 
 ## 本地运行
 

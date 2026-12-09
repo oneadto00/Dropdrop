@@ -38,9 +38,34 @@ export interface ProgressEventData {
   totalBytes: number;
 }
 
+export interface ClipboardPeer {
+  peerId: string;
+  deviceOS: DeviceOS;
+  label: string;
+  connectedAtUnixMs: number;
+}
+
+export interface ClipboardPeersPayload {
+  selfPeerId: string;
+  peers: ClipboardPeer[];
+}
+
+export interface ClipboardIncomingPayload {
+  fromPeerId: string;
+  fromOS: DeviceOS;
+  fromLabel: string;
+  text: string;
+  charCount: number;
+  sentAtUnixMs: number;
+}
+
 export interface BridgeEvent {
-  event: "progress" | "status";
-  data: ProgressEventData | NodeStatus;
+  event: "progress" | "status" | "clipboardPeers" | "clipboardIncoming";
+  data:
+    | ProgressEventData
+    | NodeStatus
+    | ClipboardPeersPayload
+    | ClipboardIncomingPayload;
 }
 
 export interface BridgeError {
@@ -255,6 +280,33 @@ export class BridgeClient {
     return this.invoke<{ uri?: string; cancelled?: boolean; unsupported?: boolean }>(
       "scanQr",
     );
+  }
+
+  clipboardJoin() {
+    return this.invoke<ClipboardPeersPayload>("clipboardJoin");
+  }
+
+  clipboardLeave() {
+    return this.invoke<{ left: boolean }>("clipboardLeave");
+  }
+
+  clipboardPeers() {
+    return this.invoke<ClipboardPeersPayload>("clipboardPeers");
+  }
+
+  clipboardSend(targetPeerId: string, text: string) {
+    return this.invoke<{ sent: boolean }>("clipboardSend", {
+      targetPeerId,
+      text,
+    });
+  }
+
+  readClipboard() {
+    return this.invoke<{ text: string }>("readClipboard");
+  }
+
+  writeClipboard(text: string) {
+    return this.invoke<{ written: boolean }>("writeClipboard", { text });
   }
 }
 

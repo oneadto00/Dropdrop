@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oneadto00/dropdrop/core/clipboard"
 	"github.com/oneadto00/dropdrop/core/crypto"
 	"github.com/oneadto00/dropdrop/core/discovery"
 	"github.com/oneadto00/dropdrop/core/spool"
@@ -94,8 +95,18 @@ type SavedFile struct {
 	Size int64  `json:"size"`
 }
 
-// Engine unifies LAN auto-discovery, dynamic Host startup, and zero-knowledge E2EE
-// file transfer across Apple, Android, Windows, and Linux shells.
+// ClipboardMessage represents a verified, unmasked clipboard payload delivered exclusively to this device.
+type ClipboardMessage struct {
+	FromPeerID   string `json:"fromPeerId"`
+	FromOS       string `json:"fromOS"`
+	FromLabel    string `json:"fromLabel"`
+	Text         string `json:"text"`
+	CharCount    int    `json:"charCount"`
+	SentAtUnixMs int64  `json:"sentAtUnixMs"`
+}
+
+// Engine unifies LAN auto-discovery, dynamic Host startup, zero-knowledge E2EE file transfer,
+// and live online-only targeted clipboard sharing across Apple, Android, Windows, and Linux shells.
 type Engine struct {
 	cfg      Config
 	deviceID string
@@ -111,6 +122,12 @@ type Engine struct {
 	hostAddr    string
 	fingerprint string
 	candidates  []discovery.Candidate
+
+	clipCancel   context.CancelFunc
+	clipDone     chan struct{}
+	clipPeers    []clipboard.PeerInfo
+	onPeers      func([]clipboard.PeerInfo)
+	onClipboard  func(ClipboardMessage)
 }
 
 func New(cfg Config) (*Engine, error) {
@@ -297,6 +314,8 @@ func (e *Engine) BeaconPort() int {
 // Stop shuts down Host services (or disconnects Client), scrubs all temporary ciphertexts,
 // and resets the engine back to RoleIdle.
 func (e *Engine) Stop() error {
+	e.LeaveClipboard()
+
 	e.mu.Lock()
 	bcn := e.beacon
 	srv := e.server
@@ -313,6 +332,7 @@ func (e *Engine) Stop() error {
 	e.hostAddr = ""
 	e.fingerprint = ""
 	e.candidates = nil
+	e.clipPeers = nil
 	e.mu.Unlock()
 
 	if cl != nil {
@@ -328,6 +348,147 @@ func (e *Engine) Stop() error {
 		return sp.Close()
 	}
 	return nil
+}
+
+// JoinClipboard opens this device's live presence & targeted unicast clipboard stream to the Host.
+// Clipboard transfers require both sender and target peers to be online simultaneously.
+func (e *Engine) JoinClipboard(
+	ctx context.Context,
+	onPeers func([]clipboard.PeerInfo),
+	onIncoming func(ClipboardMessage),
+) error {
+	e.LeaveClipboard()
+
+	e.mu.Lock()
+	cl := e.client
+	fp := e.fingerprint
+	if cl == nil || fp == "" {
+		e.mu.Unlock()
+		return ErrNotConnected
+	}
+	streamCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	e.clipCancel = cancel
+	e.clipDone = done
+	e.onPeers = onPeers
+	e.onClipboard = onIncoming
+	e.mu.Unlock()
+
+	ready := make(chan error, 1)
+	readySent := false
+	signalReady := func(err error) {
+		if !readySent {
+			readySent = true
+			ready <- err
+		}
+	}
+
+	go func() {
+		defer close(done)
+		err := cl.SubscribeClipboard(
+			streamCtx,
+			e.deviceID,
+			string(e.cfg.DeviceOS),
+			func() { signalReady(nil) },
+			func(ev clipboard.HubEvent) {
+				switch ev.Type {
+				case "peers":
+					e.mu.Lock()
+					e.clipPeers = append([]clipboard.PeerInfo(nil), ev.Peers...)
+					cb := e.onPeers
+					e.mu.Unlock()
+					if cb != nil {
+						cb(append([]clipboard.PeerInfo(nil), ev.Peers...))
+					}
+				case "clipboard":
+					if ev.Clipboard == nil {
+						return
+					}
+					plain, uErr := clipboard.UnmaskText(fp, ev.Clipboard.FromPeerID, e.deviceID, &ev.Clipboard.Payload)
+					if uErr != nil {
+						return
+					}
+					e.mu.RLock()
+					cb := e.onClipboard
+					e.mu.RUnlock()
+					if cb != nil {
+						cb(ClipboardMessage{
+							FromPeerID:   ev.Clipboard.FromPeerID,
+							FromOS:       ev.Clipboard.FromOS,
+							FromLabel:    ev.Clipboard.FromLabel,
+							Text:         plain,
+							CharCount:    ev.Clipboard.Payload.CharCount,
+							SentAtUnixMs: ev.Clipboard.SentAtUnixMs,
+						})
+					}
+				}
+			},
+		)
+		signalReady(err)
+	}()
+
+	select {
+	case err := <-ready:
+		if err != nil {
+			e.LeaveClipboard()
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		e.LeaveClipboard()
+		return ctx.Err()
+	}
+}
+
+// LeaveClipboard cleanly closes this device's live clipboard stream so the Host drops it from online peers.
+func (e *Engine) LeaveClipboard() {
+	e.mu.Lock()
+	cancel := e.clipCancel
+	done := e.clipDone
+	e.clipCancel = nil
+	e.clipDone = nil
+	e.clipPeers = nil
+	e.onPeers = nil
+	e.onClipboard = nil
+	e.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		<-done
+	}
+}
+
+// ClipboardPeers returns the latest snapshot of online peers in the clipboard channel.
+func (e *Engine) ClipboardPeers() []clipboard.PeerInfo {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return append([]clipboard.PeerInfo(nil), e.clipPeers...)
+}
+
+// SendClipboardText masks text with a per-frame key bound to the route and sends it strictly
+// to targetPeerID on the active Host (zero caching, zero broadcast).
+func (e *Engine) SendClipboardText(ctx context.Context, targetPeerID string, text string) error {
+	e.mu.RLock()
+	cl := e.client
+	fp := e.fingerprint
+	e.mu.RUnlock()
+	if cl == nil || fp == "" {
+		return ErrNotConnected
+	}
+	if targetPeerID == "" {
+		return clipboard.ErrInvalidPeer
+	}
+	if targetPeerID == e.deviceID {
+		return clipboard.ErrSelfTarget
+	}
+
+	masked, err := clipboard.MaskText(fp, e.deviceID, targetPeerID, text)
+	if err != nil {
+		return err
+	}
+	return cl.SendClipboard(ctx, e.deviceID, targetPeerID, *masked)
 }
 
 func (e *Engine) Status() Status {
