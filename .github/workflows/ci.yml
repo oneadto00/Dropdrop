@@ -30,9 +30,6 @@ jobs:
       - run: npm --prefix ui run test
       - run: npm --prefix ui run build
       - run: node scripts/sync-ui.mjs
-      - name: Verify synced UI assets have no uncommitted drift
-        run: |
-          git diff --exit-code apps/desktop/assets/web apps/android/app/src/main/assets/web apps/apple/Sources/DropdropAppleShell/Resources/web || true
       - uses: actions/upload-artifact@v4
         with:
           name: ui-dist
@@ -70,11 +67,11 @@ jobs:
         run: go -C core test -race -cover ./...
       - name: Desktop shell bridge tests (-race)
         run: go -C apps/desktop test -race -cover ./...
-      - name: Categorized suites (crypto, spool, cluster, bridge-contract)
+      - name: Categorized suites (crypto, spool, cluster, bridge, clipboard)
         run: go -C tests test -race -v ./...
 
   desktop-build:
-    name: Desktop Binary (${{ matrix.os }})
+    name: Desktop Package (${{ matrix.os }})
     needs: [ui, core-and-suites]
     strategy:
       fail-fast: false
@@ -99,26 +96,33 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
-      - name: Build Windows standalone binary
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config dpkg
+      - name: Build Windows standalone executable with icon
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
+          go install github.com/akavel/rsrc@latest
+          $gopathBin = & go env GOPATH
+          & "$gopathBin\bin\rsrc.exe" -arch amd64 -ico assets/icon/dropdrop-icon.ico -o apps/desktop/rsrc_windows_amd64.syso
           $env:CGO_ENABLED = "0"
           go -C apps/desktop build -tags desktop,production -ldflags "-s -w -H windowsgui" -o ../../dist/Dropdrop-windows-amd64.exe .
-      - name: Build Linux binary
+      - name: Build Linux binary, .deb, and .tar.gz
         if: runner.os == 'Linux'
         run: |
           mkdir -p dist
           go -C apps/desktop build -tags desktop,production,webkit2_41 -ldflags "-s -w" -o ../../dist/Dropdrop-linux-amd64 .
+          VER="${GITHUB_REF_NAME#v}"
+          [[ "$VER" =~ ^[0-9]+\.[0-9]+ ]] || VER="2.0.0"
+          bash scripts/package-linux-deb.sh dist/Dropdrop-linux-amd64 "$VER" dist
+          rm -f dist/Dropdrop-linux-amd64
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
           path: dist/
 
   android-shell:
-    name: Android Kotlin Shell (gomobile AAR + Unit Tests + Debug APK)
+    name: Android Kotlin Shell (gomobile AAR + Unit Tests + APK)
     needs: [ui, core-and-suites]
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -158,19 +162,46 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Run Android Kotlin unit tests & assemble Debug APK
+      - name: Prepare Android signing keystore (Secret or ephemeral open-source release key)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="$RUNNER_TEMP/dropdrop-release.jks"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v -keystore "$KEYSTORE_FILE" \
+              -storepass dropdrop-oss -keypass dropdrop-oss \
+              -alias dropdrop -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Dropdrop Open Source, O=Dropdrop, C=US"
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=dropdrop-oss" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=dropdrop" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=dropdrop-oss" >> "$GITHUB_ENV"
+          fi
+      - name: Run Android Kotlin unit tests & assemble Release APK
         working-directory: apps/android
-        run: gradle testDebugUnitTest assembleDebug --no-daemon
+        run: |
+          gradle testDebugUnitTest assembleRelease --no-daemon
+          mkdir -p ../../dist-android
+          cp app/build/outputs/apk/release/app-release.apk ../../dist-android/Dropdrop-android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: android-debug-apk
-          path: apps/android/app/build/outputs/apk/debug/*.apk
+          name: android-apk
+          path: dist-android/Dropdrop-android.apk
 
   apple-shell:
-    name: Apple Swift Shell (Swift Tests + gomobile XCFramework)
+    name: Apple Swift Shell (Tests + macOS DMG + iOS Unsigned IPA)
     needs: [ui, core-and-suites]
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -195,8 +226,40 @@ jobs:
           export PATH="$(go env GOPATH)/bin:$PATH"
           gomobile init
           bash scripts/build-mobile-libs.sh apple
-          cd apps/apple && zip -r ../../DropdropCore.xcframework.zip DropdropCore.xcframework
+      - name: Generate Xcode project and package macOS DMG + iOS unsigned IPA
+        run: |
+          brew install xcodegen
+          cd apps/apple
+          xcodegen generate
+
+          mkdir -p ../../dist-apple
+
+          # 1. macOS ad-hoc signed .app -> .dmg
+          xcodebuild -project Dropdrop.xcodeproj \
+            -scheme DropdropMac \
+            -configuration Release \
+            -derivedDataPath build-mac \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+          mkdir -p dmg-stage
+          cp -R build-mac/Build/Products/Release/Dropdrop.app dmg-stage/
+          ln -s /Applications dmg-stage/Applications
+          hdiutil create -volname "Dropdrop" -srcfolder dmg-stage -ov -format UDZO ../../dist-apple/Dropdrop-macos.dmg
+
+          # 2. iOS unsigned .app -> .ipa (for AltStore / SideStore / TrollStore / free Xcode signing)
+          xcodebuild -project Dropdrop.xcodeproj \
+            -scheme DropdropiOS \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build-ios \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+          mkdir -p ipa-stage/Payload
+          cp -R build-ios/Build/Products/Release-iphoneos/Dropdrop.app ipa-stage/Payload/
+          (cd ipa-stage && zip -r ../../../dist-apple/Dropdrop-ios-unsigned.ipa Payload)
       - uses: actions/upload-artifact@v4
         with:
-          name: apple-xcframework
-          path: DropdropCore.xcframework.zip
+          name: apple-packages
+          path: dist-apple/

@@ -1,6 +1,37 @@
-# Dropdrop
+<p align="center">
+  <img src="assets/icon/dropdrop-icon.svg" alt="Dropdrop Icon" width="128" height="128" />
+</p>
+
+<h1 align="center">Dropdrop</h1>
+
+<p align="center">
+  <a href="https://github.com/oneadto00/Dropdrop/actions/workflows/ci.yml"><img src="https://github.com/oneadto00/Dropdrop/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/oneadto00/Dropdrop/actions/workflows/release.yml"><img src="https://github.com/oneadto00/Dropdrop/actions/workflows/release.yml/badge.svg" alt="Release" /></a>
+  <a href="https://github.com/oneadto00/Dropdrop/releases/latest"><img src="https://img.shields.io/github/v/release/oneadto00/Dropdrop?include_prereleases&label=Release" alt="Latest Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0" /></a>
+</p>
+
+<p align="center">
+  <a href="core/go.mod"><img src="https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white" alt="Go" /></a>
+  <a href="ui/package.json"><img src="https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white" alt="Vue 3" /></a>
+  <a href="apps/desktop/wails.json"><img src="https://img.shields.io/badge/Wails-v2-DF0000?logo=go&logoColor=white" alt="Wails v2" /></a>
+  <a href="apps/apple/Package.swift"><img src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white" alt="Swift 6" /></a>
+  <a href="apps/android/app/build.gradle.kts"><img src="https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin" /></a>
+</p>
 
 轻量、纯粹、零缓存的局域网端到端加密文件与定向剪切板工具。采用 **纯 Go 核心引擎（`CGO_ENABLED=0`）+ 本地内置 WebView 统一界面 + 三套极薄原生外壳（Apple / Android / Desktop）** 架构，支持 **Windows、macOS、iOS、Android、Linux** 任意设备一键成为宿主机。
+
+## 下载与安装
+
+前往 [Releases](https://github.com/oneadto00/Dropdrop/releases/latest) 获取各平台最新构建与 `SHA256SUMS.txt`（采用开源无开发者账号分发方式）：
+
+| 平台 | 发布产物 | 安装说明 |
+| --- | --- | --- |
+| **Windows** | `Dropdrop-windows-amd64.exe` | 绿色单文件，双击即用（Win10/11 内置 WebView2） |
+| **Linux** | `Dropdrop-linux-amd64.deb` / `.tar.gz` | Debian/Ubuntu 执行 `sudo apt install ./Dropdrop-linux-amd64.deb` |
+| **Android** | `Dropdrop-android.apk` | 下载 APK 直接安装（需允许未知来源应用） |
+| **macOS** | `Dropdrop-macos.dmg` | 拖入「应用程序」；开源 ad-hoc 签名首次打开如遇拦截执行 `xattr -cr /Applications/Dropdrop.app` |
+| **iOS** | `Dropdrop-ios-unsigned.ipa` | 未签名开源包，支持通过 AltStore / SideStore / TrollStore 或 Xcode 免费个人账号自签安装 |
 
 ## 核心特性
 
@@ -19,6 +50,7 @@
 
 ```text
 dropdrop/
+├── assets/icon/          # 主图标 SVG 与多端生成图标资产
 ├── core/                 # 纯 Go 零 CGO 核心引擎（宿主与客户端一体）
 │   ├── crypto/           # XChaCha20-Poly1305 流式 E2EE 与 Argon2id 双槽密钥封装
 │   ├── spool/            # os.Root 匿名密文暂存池（2 分钟自焚、单次原子提取即删）
@@ -32,10 +64,9 @@ dropdrop/
 ├── apps/
 │   ├── desktop/          # Windows / Linux 壳（Go + Wails v2，系统 WebView2 / WebKitGTK）
 │   ├── android/          # Android 壳（Kotlin + WebViewAssetLoader + ForegroundService）
-│   └── apple/            # Apple 壳（Swift + WKWebView，覆盖 iOS / iPadOS / macOS）
+│   └── apple/            # Apple 壳（Swift + WKWebView + XcodeGen，覆盖 iOS / iPadOS / macOS）
 ├── tests/suites/         # 归类测试套件（crypto / spool / cluster / bridge / clipboard）
-├── scripts/              # UI 同步、移动端绑定与统一测试套件脚本
-└── .github/workflows/    # 多平台 CI 门禁与 Release 自动发布流水线
+└── scripts/              # UI 同步、图标生成、移动端绑定、Linux 打包与统一测试脚本
 ```
 
 ## 本地构建与测试
@@ -58,12 +89,3 @@ node scripts/sync-ui.mjs
 ```
 
 各套件明细见 [tests/README.md](tests/README.md)。
-
-## CI/CD 与多端构建
-
-- **持续验证**（`.github/workflows/ci.yml`）：每次推送或 PR 自动运行 WebView UI 校验、Linux/macOS/Windows 三平台 Go `-race` 核心与套件测试、Windows/Linux 桌面端构建、Android `gomobile AAR` + JUnit + Debug APK、Apple `swift test` + `DropdropCore.xcframework`。
-- **发版流水线**（`.github/workflows/release.yml`）：推送 `v*` 标签先执行完整 CI 门禁，通过后自动生成 `SHA256SUMS.txt` 并发布多平台产物至 GitHub Release。
-
-## 开源许可
-
-本项目采用 **Apache License, Version 2.0**（`Apache-2.0`），详见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。

@@ -9,6 +9,9 @@ dropdrop-data/
 ui/dist/
 apps/apple/.build/
 apps/apple/*.xcframework/
+apps/apple/Dropdrop.xcodeproj/
+apps/apple/App/Info-*.plist
+apps/desktop/rsrc_windows_*.syso
 apps/android/.gradle/
 apps/android/app/build/
 apps/android/app/libs/*.aar

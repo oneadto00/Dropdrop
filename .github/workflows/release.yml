@@ -12,6 +12,7 @@ permissions:
 jobs:
   verify:
     uses: ./.github/workflows/ci.yml
+    secrets: inherit
 
   publish:
     name: Publish Multi-Platform Release Artifacts
@@ -23,10 +24,17 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: release-artifacts
-      - name: Flatten release files and compute SHA-256 checksums
+      - name: Collect five-platform installers and compute SHA-256 checksums
         run: |
           mkdir -p release-out
-          find release-artifacts -type f \( -name "*.exe" -o -name "Dropdrop-linux-*" -o -name "*.apk" -o -name "*.zip" \) -exec cp {} release-out/ \;
+          find release-artifacts -type f \( \
+            -name "Dropdrop-windows-amd64.exe" -o \
+            -name "Dropdrop-linux-amd64.deb" -o \
+            -name "Dropdrop-linux-amd64.tar.gz" -o \
+            -name "Dropdrop-android.apk" -o \
+            -name "Dropdrop-macos.dmg" -o \
+            -name "Dropdrop-ios-unsigned.ipa" \
+          \) -exec cp {} release-out/ \;
           (cd release-out && sha256sum * > SHA256SUMS.txt)
           ls -lh release-out
       - name: Upload artifacts to GitHub Release
@@ -34,4 +42,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          body: |
+            ### 开源多端安装提示（无开发者账号分发）
+
+            - **Windows**：下载 `Dropdrop-windows-amd64.exe` 直接运行。
+            - **Linux**：Debian/Ubuntu 使用 `sudo apt install ./Dropdrop-linux-amd64.deb`，其他发行版解压 `Dropdrop-linux-amd64.tar.gz`。
+            - **Android**：安装 `Dropdrop-android.apk`。
+            - **macOS**：挂载 `Dropdrop-macos.dmg` 拖入「应用程序」；如遇未公证拦截，终端执行 `xattr -cr /Applications/Dropdrop.app` 即可打开。
+            - **iOS**：`Dropdrop-ios-unsigned.ipa` 可通过 AltStore / SideStore / TrollStore 或 Xcode 免费个人账号自签安装。
           files: release-out/*

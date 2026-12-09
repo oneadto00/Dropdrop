@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Soft tactile background card -->
+    <radialGradient id="bgGrad" cx="35%" cy="25%" r="85%">
+      <stop offset="0%" stop-color="#fafafa" />
+      <stop offset="65%" stop-color="#ececec" />
+      <stop offset="100%" stop-color="#dcdcdc" />
+    </radialGradient>
+
+    <!-- Soft face medallion inner glow -->
+    <radialGradient id="faceGrad" cx="46%" cy="32%" r="70%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="75%" stop-color="#f5f5f5" />
+      <stop offset="100%" stop-color="#e9e9e9" />
+    </radialGradient>
+
+    <!-- Left Orb (Dark Sender Sphere + Expressive Eye) -->
+    <radialGradient id="darkOrb" cx="34%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#8b8b8b" />
+      <stop offset="56%" stop-color="#575757" />
+      <stop offset="100%" stop-color="#3c3c3c" />
+    </radialGradient>
+
+    <!-- Right Orb (Porcelain Receiver Sphere + Expressive Eye) -->
+    <radialGradient id="lightOrb" cx="34%" cy="26%" r="74%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="62%" stop-color="#f3f3f3" />
+      <stop offset="100%" stop-color="#d4d4d4" />
+    </radialGradient>
+
+    <!-- Subtle drop shadows -->
+    <filter id="faceShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#000000" flood-opacity="0.10" />
+    </filter>
+    <filter id="orbShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.16" />
+    </filter>
+    <filter id="lightOrbShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="12" stdDeviation="15" flood-color="#000000" flood-opacity="0.11" />
+    </filter>
+  </defs>
+
+  <!-- App Icon Squircle Canvas -->
+  <rect x="0" y="0" width="1024" height="1024" rx="224" fill="url(#bgGrad)" />
+
+  <!-- Outer Face Contour (organic rounded head echoing hand-drawn sketch) -->
+  <g filter="url(#faceShadow)">
+    <path
+      d="M512 162
+         C734 162, 874 306, 874 516
+         C874 728, 728 854, 512 854
+         C296 854, 150 728, 150 516
+         C150 306, 290 162, 512 162 Z"
+      fill="url(#faceGrad)"
+      stroke="#4b4b4b"
+      stroke-width="26"
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <!-- Subtle top head highlight line (echoing playful crown arc in sketch) -->
+  <path
+    d="M358 212 C448 182, 576 182, 666 212"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="14"
+    stroke-linecap="round"
+    opacity="0.9"
+  />
+
+  <!-- Left Sphere / Left Eye (Sender Dark Sphere) -->
+  <g filter="url(#orbShadow)">
+    <circle cx="308" cy="518" r="96" fill="url(#darkOrb)" stroke="#383838" stroke-width="10" />
+    <!-- Living eye catchlight -->
+    <circle cx="282" cy="488" r="21" fill="#ffffff" opacity="0.88" />
+    <circle cx="316" cy="472" r="9" fill="#ffffff" opacity="0.55" />
+  </g>
+
+  <!-- Right Sphere / Right Eye (Receiver Porcelain Sphere) -->
+  <g filter="url(#lightOrbShadow)">
+    <circle cx="716" cy="518" r="96" fill="url(#lightOrb)" stroke="#484848" stroke-width="14" />
+    <!-- Subtle eye pupil/core & catchlight so both orbs pair visually as expressive eyes -->
+    <circle cx="716" cy="518" r="46" fill="#4f4f4f" />
+    <circle cx="699" cy="498" r="15" fill="#ffffff" opacity="0.92" />
+    <circle cx="727" cy="486" r="7" fill="#ffffff" opacity="0.6" />
+  </g>
+
+  <!-- Center Flow Arrows forming Nose Bridge (top arrow) & Cheeky Smile (bottom arrow) -->
+  <!-- Top flow arrow: Left -> Right (subtle upward arch) -->
+  <g fill="none" stroke="#484848" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M440 462 C486 436, 536 436, 580 460" />
+    <path d="M548 424 L586 462 L538 476" />
+  </g>
+
+  <!-- Bottom flow arrow: Right -> Left (gentle smile curve) -->
+  <g fill="none" stroke="#484848" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M584 574 C538 614, 486 614, 444 578" />
+    <path d="M476 616 L438 576 L486 562" />
+  </g>
+</svg>

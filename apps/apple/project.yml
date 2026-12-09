@@ -1,0 +1,75 @@
+name: Dropdrop
+options:
+  bundleIdPrefix: com.dropdrop
+  deploymentTarget:
+    iOS: "16.0"
+    macOS: "13.0"
+  xcodeVersion: "16.0"
+
+packages:
+  DropdropAppleShell:
+    path: .
+
+targets:
+  DropdropMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "13.0"
+    sources:
+      - path: App/DropdropApp.swift
+      - path: App/Assets.xcassets
+    info:
+      path: App/Info-macOS.plist
+      properties:
+        CFBundleDisplayName: Dropdrop
+        CFBundleShortVersionString: "2.0.0"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "13.0"
+        NSLocalNetworkUsageDescription: "Dropdrop 需要访问本地局域网以自动发现设备并进行端到端加密文件与剪切板传输。"
+        NSBonjourServices:
+          - _dropdrop._tcp
+    settings:
+      base:
+        PRODUCT_NAME: Dropdrop
+        PRODUCT_BUNDLE_IDENTIFIER: com.dropdrop.macos
+        SWIFT_VERSION: "6.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: NO
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: NO
+    dependencies:
+      - package: DropdropAppleShell
+      - framework: DropdropCore.xcframework
+        embed: false
+
+  DropdropiOS:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: App/DropdropApp.swift
+      - path: App/Assets.xcassets
+    info:
+      path: App/Info-iOS.plist
+      properties:
+        CFBundleDisplayName: Dropdrop
+        CFBundleShortVersionString: "2.0.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        NSLocalNetworkUsageDescription: "Dropdrop 需要访问本地局域网以自动发现设备并进行端到端加密文件与剪切板传输。"
+        NSBonjourServices:
+          - _dropdrop._tcp
+        NSCameraUsageDescription: "Dropdrop 使用摄像头扫描取件二维码，用于局域网端到端加密文件提取。"
+    settings:
+      base:
+        PRODUCT_NAME: Dropdrop
+        PRODUCT_BUNDLE_IDENTIFIER: com.dropdrop.ios
+        SWIFT_VERSION: "6.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+    dependencies:
+      - package: DropdropAppleShell
+      - framework: DropdropCore.xcframework
+        embed: false
